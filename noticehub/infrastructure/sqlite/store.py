@@ -324,6 +324,47 @@ def _inbox_noise_clause() -> str:
     return "k.verdict = 'noise' AND %s = ''" % _inbox_stripped()
 
 
+def _inbox_filter(
+    *,
+    verdict: Any = None,
+    group_id: Any = None,
+    q: Any = None,
+    promoted: Any = None,
+    kind: Any = None,
+    include_noise: Any = False,
+) -> tuple[str, list[Any]]:
+    clauses = ["1 = 1"]
+    params: list[Any] = []
+    if verdict:
+        clauses.append("k.verdict = ?")
+        params.append(str(verdict))
+    if group_id:
+        clauses.append("m.group_id = ?")
+        params.append(str(group_id))
+    if q:
+        clauses.append("m.content LIKE ?")
+        params.append("%" + str(q) + "%")
+    if promoted is True:
+        clauses.append(f"{_INBOX_TASK_ID} IS NOT NULL")
+    elif promoted is False:
+        clauses.append(f"{_INBOX_TASK_ID} IS NULL")
+    if kind:
+        selected_kind = str(kind)
+        if selected_kind not in INBOX_KINDS:
+            raise ValueError("未知的内容类别：%s" % selected_kind)
+        clauses.append("(%s) = ?" % _inbox_kind_expression())
+        params.append(selected_kind)
+    if not include_noise:
+        clauses.append("NOT (%s)" % _inbox_noise_clause())
+    # 同一秒收到的消息按入库顺序排列，让列表和全选快照的顺序保持一致。
+    return (
+        " FROM messages AS m JOIN inbox_marks AS k ON k.msg_id = m.msg_id"
+        + " WHERE " + " AND ".join(clauses)
+        + " ORDER BY m.received_at DESC, m.rowid ASC",
+        params,
+    )
+
+
 # ---------------------------------------------------------------- 小工具
 
 
@@ -1361,43 +1402,26 @@ class Store:
         kind: Any = None,
         include_noise: Any = False,
     ) -> list[dict[str, Any]]:
-        clauses = ["1 = 1"]
-        params: list[Any] = []
-        if verdict:
-            clauses.append("k.verdict = ?")
-            params.append(str(verdict))
-        if group_id:
-            clauses.append("m.group_id = ?")
-            params.append(str(group_id))
-        if q:
-            clauses.append("m.content LIKE ?")
-            params.append("%" + str(q) + "%")
-        if promoted is True:
-            clauses.append(f"{_INBOX_TASK_ID} IS NOT NULL")
-        elif promoted is False:
-            clauses.append(f"{_INBOX_TASK_ID} IS NULL")
-        if kind:
-            selected_kind = str(kind)
-            if selected_kind not in INBOX_KINDS:
-                raise ValueError("未知的内容类别：%s" % selected_kind)
-            clauses.append("(%s) = ?" % _inbox_kind_expression())
-            params.append(selected_kind)
-        if not include_noise:
-            clauses.append("NOT (%s)" % _inbox_noise_clause())
+        query, params = _inbox_filter(
+            verdict=verdict, group_id=group_id, q=q, promoted=promoted, kind=kind, include_noise=include_noise,
+        )
         sql = (
             "SELECT m.msg_id, m.source, m.event, m.received_at, m.group_id, m.group_name,"
             f" m.sender_name, m.content, k.verdict, k.reason, k.method, {_INBOX_TASK_ID} AS task_id,"
             " %s AS kind" % _inbox_kind_expression()
-            + " FROM messages AS m JOIN inbox_marks AS k ON k.msg_id = m.msg_id"
-            # 同一秒收到的一批消息要按入库顺序给出来（rowid 升序），否则「最近的几条」
-            # 在同一个时间戳内会倒着排，翻页和截图都对不上。
-            + " WHERE " + " AND ".join(clauses)
-            + " ORDER BY m.received_at DESC, m.rowid ASC LIMIT ? OFFSET ?"
+            + query
+            + " LIMIT ? OFFSET ?"
         )
         params.extend([int(limit), int(offset)])
         with self._connect() as connection:
             rows = connection.execute(sql, params).fetchall()
         return [dict(row) for row in rows]
+
+    def inbox_selection_ids(self, **filters: Any) -> list[str]:
+        """Read the complete filtered selection in a single query without fetching message bodies."""
+        query, params = _inbox_filter(**filters)
+        with self._connect() as connection:
+            return [row["msg_id"] for row in connection.execute("SELECT m.msg_id" + query, params)]
 
     def inbox_counts(self, *, include_noise: Any = False) -> dict[str, int]:
         with self._connect() as connection:

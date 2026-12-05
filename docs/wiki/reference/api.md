@@ -129,6 +129,7 @@ curl.exe -s -X POST "http://127.0.0.1:8766/api/tasks/12?token=<token>" -H "Conte
 | 方法 | 路径 | 鉴权 | 参数 | 返回 |
 |---|---|---|---|---|
 | `GET` | `/api/inbox` | 需要 | `verdict`（`notice`/`suspect`/`noise`/`promoted`/空）、`group_id`、`q`、`limit`（1–100，默认 50）、`offset`（默认 0） | `{ok, items[], counts, total}` |
+| `GET` | `/api/inbox?selection=ids` | 需要 | 与列表相同的筛选条件，忽略分页 | `{ok, msg_ids[]}`，仅返回当前匹配的消息 ID |
 | `GET` | `/api/inbox/image` | 需要 | `msg_id`（必填、唯一） | 图片字节；缺失回 404 |
 | `POST` | `/api/inbox/classify` | 需要 | `groups[]`、`since`、`until`、`limit`（1–20000，默认 1000） | `{ok, started}`；已有任务在跑回 409 |
 | `GET` | `/api/inbox/classify/status` | 需要 | 可选 `preview=summary` | `{running, stage, done, total, note, result, detail, state}`；摘要模式省去预览条目 |

@@ -3429,15 +3429,20 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
         include_noise = include_noise_text == "1"
         group_id = (query.get("group_id") or [""])[0].strip()
         q = (query.get("q") or [""])[0].strip()
-        try:
-            limit = int((query.get("limit") or ["50"])[0])
-            offset = int((query.get("offset") or ["0"])[0])
-        except ValueError:
-            self._json(400, {"ok": False, "error": "分页参数无效"}); return
-        if not 1 <= limit <= 100 or not 0 <= offset <= 10000000 or len(group_id) > 128 or len(q) > 200:
+        selection = query.get("selection")
+        if selection is not None and selection != ["ids"]:
+            self._json(400, {"ok": False, "error": "收件箱选取方式无效"}); return
+        if len(group_id) > 128 or len(q) > 200:
             self._json(400, {"ok": False, "error": "筛选或分页参数超出范围"}); return
+        if selection is None:
+            try:
+                limit = int((query.get("limit") or ["50"])[0])
+                offset = int((query.get("offset") or ["0"])[0])
+            except ValueError:
+                self._json(400, {"ok": False, "error": "分页参数无效"}); return
+            if not 1 <= limit <= 100 or not 0 <= offset <= 10000000:
+                self._json(400, {"ok": False, "error": "筛选或分页参数超出范围"}); return
         try:
-            counts = self.store.inbox_counts(include_noise=include_noise)
             promoted = True if verdict == "promoted" else None
             selected_verdict = None if verdict in {"", "promoted"} else verdict
             filters = {
@@ -3448,6 +3453,10 @@ class _Handler(SettingsPostMixin, BaseHTTPRequestHandler):
                 "kind": kind or None,
                 "include_noise": include_noise,
             }
+            if selection is not None:
+                self._json(200, {"ok": True, "msg_ids": self.store.inbox_selection_ids(**filters)})
+                return
+            counts = self.store.inbox_counts(include_noise=include_noise)
             items = self.store.inbox_items(**filters, limit=limit, offset=offset)
             for item in items:
                 item["has_image"] = self._inbox_has_image(str(item.get("msg_id") or ""))
