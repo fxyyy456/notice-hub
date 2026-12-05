@@ -906,6 +906,18 @@ html[data-theme=dark] .background-option .accent-swatch{background:var(--backgro
 .inbox-filter,.inbox-filter-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);margin-bottom:var(--space-4)}
 .inbox-filter label{display:flex;align-items:center;gap:var(--space-2);color:var(--faint);font-size:var(--fs-2)}
 .inbox-items{display:flex;flex-direction:column;gap:var(--space-2);margin:0;padding:0;list-style:none}
+.inbox-list-head,.inbox-bulk-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.inbox-list-head{justify-content:space-between;margin-bottom:var(--space-2)}
+.inbox-list-head .inbox-empty{margin:0}
+.inbox-bulk-tools{margin-bottom:var(--space-3)}
+.inbox-bulk-tools[hidden],.inbox-check[hidden]{display:none}
+.inbox-bulk-count,.inbox-bulk-status{color:var(--dim);font-size:var(--fs-3)}
+.inbox-bulk-status:empty{display:none}
+.inbox-bulk-status{margin:0 0 var(--space-3)}
+.inbox-check{display:inline-grid;flex:none;place-items:center;min-width:32px;min-height:32px;cursor:pointer}
+.inbox-check input{margin:0;accent-color:var(--teal)}
+.inbox-item.is-selected{border-color:var(--teal);background:color-mix(in srgb,var(--teal) 10%,var(--paper-raise))}
+@media(pointer:coarse){.inbox-check,.inbox-bulk-tools .btn,#inbox-bulk-toggle{min-height:44px}.inbox-check{min-width:44px}}
 /* 收件箱一条：左边标题+元信息，动作按钮靠右（原型 .inbox-row） */
 .inbox-item,.inbox-item.surface{
   display:flex;align-items:flex-start;gap:var(--space-4);
@@ -2041,7 +2053,26 @@ syncPageThemeColor();
           <div class="inbox-counts" role="group" aria-label="按判定筛选" hidden><button type="button" data-inbox-verdict="all" aria-pressed="true" hidden>全部 <span id="count-all"></span></button><button type="button" data-inbox-verdict="notice" aria-pressed="false" hidden>确定通知 <span id="count-notice"></span></button><button type="button" data-inbox-verdict="suspect" aria-pressed="false" hidden>疑似通知 <span id="count-suspect"></span></button><button type="button" data-inbox-verdict="promoted" aria-pressed="false" hidden>已转待办 <span id="count-promoted"></span></button></div>
           <div class="inbox-kinds" role="group" aria-label="按消息类型筛选"><button type="button" data-inbox-kind="all" aria-pressed="true">全部</button><button type="button" data-inbox-kind="text" aria-pressed="false">文字</button><button type="button" data-inbox-kind="image" aria-pressed="false">图片</button><button type="button" data-inbox-kind="link" aria-pressed="false">链接</button><button type="button" data-inbox-kind="file" aria-pressed="false">文件</button><button type="button" data-inbox-noise="1" aria-pressed="false">含占位符</button></div>
           <div class="inbox-filter"><label>群筛选<select id="inbox-group"><option value="">全部群</option></select></label><label class="search">正文关键词<input id="inbox-search" type="search" maxlength="200" placeholder="搜索消息正文"></label><div class="inbox-filter-tools"><button id="inbox-search-button" class="btn" type="button">筛选</button><button id="inbox-refresh" class="btn" type="button">刷新</button></div></div>
-          <p id="inbox-message" class="inbox-empty" role="status" aria-live="polite">正在读取通知…</p><ul id="inbox-items" class="inbox-items"></ul><div class="inbox-pagination"><button id="inbox-more" class="btn" type="button" hidden>加载更多</button></div>
+          <div class="inbox-list-head">
+            <p id="inbox-message" class="inbox-empty" role="status" aria-live="polite">正在读取通知…</p>
+            <button id="inbox-bulk-toggle" class="btn" type="button" aria-expanded="false" aria-controls="inbox-bulk-tools" disabled>批量管理</button>
+          </div>
+          <div id="inbox-bulk-tools" class="inbox-bulk-tools" role="group" aria-label="批量管理通知" hidden>
+            <button id="inbox-bulk-all" class="btn" type="button">全选筛选结果</button>
+            <button id="inbox-bulk-clear" class="btn" type="button">取消选择</button>
+            <span id="inbox-bulk-count" class="inbox-bulk-count" role="status">已选 0 条</span>
+            <button id="inbox-bulk-delete" class="btn destructive" type="button" aria-haspopup="dialog" aria-controls="inbox-bulk-dialog">删除所选</button>
+          </div>
+          <p id="inbox-bulk-status" class="inbox-bulk-status" role="status"></p>
+          <ul id="inbox-items" class="inbox-items"></ul><div class="inbox-pagination"><button id="inbox-more" class="btn" type="button" hidden>加载更多</button></div>
+          <dialog id="inbox-bulk-dialog" class="task-cleanup-dialog" aria-labelledby="inbox-bulk-title" aria-describedby="inbox-bulk-scope">
+            <h2 id="inbox-bulk-title">删除所选通知</h2>
+            <p id="inbox-bulk-scope"></p>
+            <form method="dialog" class="task-cleanup-actions">
+              <button class="btn" type="submit" value="cancel" autofocus>取消</button>
+              <button class="btn destructive" type="submit" value="delete">确认删除</button>
+            </form>
+          </dialog>
         </section>
       </section>
       <section id="tab-settings" class="view-screen" role="tabpanel" aria-label="服务设置" aria-labelledby="tab-settings-button" hidden>
@@ -2594,6 +2625,7 @@ function scrollTargetIntoView(target, behavior) {
 <script src="js/guide.js"></script>
 <script src="js/task-changes.js"></script>
 <script src="js/history-preview.js"></script>
+<script src="js/inbox-bulk.js"></script>
 <script src="js/timetable.js"></script>
 <script>
 var motionPreferencePaused = false;
@@ -4959,6 +4991,7 @@ function renderInboxItem(item) {
   var methods = {llm: 'AI 判定', heuristic: '关键词判定', mixed: 'AI 与关键词判定'};
   var content = String(item.content || '');
   var title = content.split('\n')[0].trim();
+  inboxBulk.addCheckbox(row, String(item.msg_id), title);
   main.appendChild(el('div', 'inbox-title', title || '（无正文）'));
   var top = el('div', 'inbox-meta');
   top.appendChild(el('span', '', String(item.group_name || item.group_id || '未知群')));
@@ -5037,6 +5070,7 @@ function renderInboxItem(item) {
     remove.textContent = '正在删除…';
     api('/api/inbox/delete', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({msg_ids: [String(item.msg_id)]})}).then(function (result) {
       if (!result || !result.ok) throw new Error((result && result.error) || '删除未生效');
+      inboxBulk.forget(String(item.msg_id));
       row.remove();
       loadInbox(false);
       showFeedback('已删除这条通知', 'success');
@@ -5158,6 +5192,7 @@ function renderEventPanel(item, events, content) {
 var inboxRequestGeneration = 0;
 var inboxReadPending = false;
 var inboxVisibleMessageIds = new Set();
+var inboxBulk = createInboxBulk(function () { return loadInbox(false); });
 function loadInbox(append) {
   if (append && inboxReadPending) return Promise.resolve();
   var generation = ++inboxRequestGeneration;
@@ -5176,6 +5211,7 @@ function loadInbox(append) {
   if (inboxState.includeNoise) query.set('include_noise', '1');
   if (inboxState.groupId) query.set('group_id', inboxState.groupId);
   if (inboxState.q) query.set('q', inboxState.q);
+  inboxBulk.loading(query.toString());
   query.set('limit', '50');
   query.set('offset', String(offset));
   return api('/api/inbox?' + query.toString()).then(function (data) {
@@ -5219,6 +5255,7 @@ function loadInbox(append) {
       root.appendChild(renderInboxItem(item));
     });
     inboxState.total = Number(data.total || 0);
+    inboxBulk.loaded(inboxState.total);
     inboxState.offset += data.items.length;
     more.hidden = inboxState.offset >= inboxState.total || data.items.length === 0;
     if (!inboxState.total) {

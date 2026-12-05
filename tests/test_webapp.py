@@ -7598,8 +7598,65 @@ class TaskApiTest(unittest.TestCase):
         self.assertEqual(3, last["total"])
         self.assertEqual(1, len(last["items"]), "总数说 3 条就要真能翻到第 3 条")
 
+    def test_inbox_selection_spans_pages_and_deletes_only_the_captured_ids(self) -> None:
+        matching = {f"select-{number}" for number in range(61)}
+        for msg_id in matching:
+            self.store.insert_message(msg_id=msg_id, group_id="g1", content="[文件]实验通知.pdf")
+            self.store.save_mark(msg_id, "notice")
+        excluded = {
+            "other-group": ("g2", "[文件]实验通知.pdf", "notice"),
+            "other-verdict": ("g1", "[文件]实验通知.pdf", "suspect"),
+            "other-kind": ("g1", "实验通知", "notice"),
+            "other-keyword": ("g1", "[文件]课程安排.pdf", "notice"),
+        }
+        for msg_id, (group_id, content, verdict) in excluded.items():
+            self.store.insert_message(msg_id=msg_id, group_id=group_id, content=content)
+            self.store.save_mark(msg_id, verdict)
+        promoted_id = self.store.upsert_task(task_key="select-1", summary="原通知生成的待办")
+        self.store.save_mark("select-1", "notice", task_id=promoted_id)
+
+        filters = urllib.parse.urlencode({
+            "group_id": "g1", "kind": "file", "verdict": "notice", "q": "实验",
+        })
+        page = self._get("/api/inbox?" + filters + "&limit=50", "secret")
+        self.assertEqual(50, len(page["items"]))
+        self.assertEqual(len(matching), page["total"])
+        with mock.patch.object(self.store, "inbox_items") as inbox_items:
+            selection = self._get("/api/inbox?" + filters + "&selection=ids&limit=1&offset=50", "secret")
+            inbox_items.assert_not_called()
+        self.assertTrue(selection["ok"])
+        selected = selection["msg_ids"]
+        self.assertEqual(len(matching), len(selected))
+        self.assertEqual(matching, set(selected))
+        self.assertEqual([item["msg_id"] for item in page["items"]], selected[:50])
+
+        self.store.insert_message(msg_id="after-selection", group_id="g1", content="[文件]实验通知.pdf")
+        self.store.save_mark("after-selection", "notice")
+        deleted = self._post("/api/inbox/delete", {"msg_ids": selected})
+        self.assertEqual({"ok": True, "deleted": len(matching)}, deleted)
+        self.assertIsNotNone(self.store.get_task(promoted_id))
+        remaining = self._get("/api/inbox?selection=ids", "secret")["msg_ids"]
+        self.assertEqual(set(excluded) | {"after-selection"}, set(remaining))
+
+    def test_inbox_selection_uses_noise_and_promoted_filters(self) -> None:
+        self.store.insert_message(msg_id="select-noise", group_id="g1", content="[图片]")
+        self.store.save_mark("select-noise", "noise")
+        self.store.insert_message(msg_id="select-promoted", group_id="g1", content="已转成待办")
+        task_id = self.store.upsert_task(task_key="select-promoted", summary="已转成待办")
+        self.store.save_mark("select-promoted", "notice", task_id=task_id)
+        self.assertEqual([], self._get("/api/inbox?selection=ids&kind=image", "secret")["msg_ids"])
+        self.assertEqual(
+            ["select-noise"],
+            self._get("/api/inbox?selection=ids&kind=image&include_noise=1", "secret")["msg_ids"],
+        )
+        self.assertEqual(
+            ["select-promoted"], self._get("/api/inbox?selection=ids&verdict=promoted", "secret")["msg_ids"],
+        )
+        unauthorized, _, _ = self._raw_request("/api/inbox?selection=ids", token="")
+        self.assertEqual(401, unauthorized)
+
     def test_inbox_rejects_unknown_kind_and_include_noise(self) -> None:
-        for query in ("kind=video", "include_noise=yes"):
+        for query in ("kind=video", "include_noise=yes", "selection=other"):
             status, _headers, body = self._raw_request("/api/inbox?" + query, token="secret")
             self.assertEqual(400, status, query)
             self.assertFalse(json.loads(body.decode("utf-8"))["ok"], query)

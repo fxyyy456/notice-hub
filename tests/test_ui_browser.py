@@ -1806,6 +1806,76 @@ class QrViewportBrowserTest(unittest.TestCase):
                 safe_close(context)
                 browser.close()
 
+    def test_inbox_bulk_delete_confirms_filtered_snapshot_and_recovers_after_partial_failure(self) -> None:
+        store = self.server.store
+        for index in range(205):
+            key = f"bulk-{index:03}"
+            store.insert_message(msg_id=key, group_id="7001", content=f"待清理通知 {index:03}", source="onebot")
+            store.save_mark(key, "notice", method="rules")
+        store.insert_message(msg_id="bulk-outside", group_id="7002", content="其他课程通知", source="onebot")
+        store.save_mark("bulk-outside", "notice", method="rules")
+        task_id = store.upsert_task(task_key="bulk-100", summary="已生成的实验待办", source="inbox")
+        store.save_mark("bulk-100", "notice", method="rules", task_id=task_id)
+
+        posted_batches = []
+        def intercept(route):
+            posted_batches.append(route.request.post_data_json["msg_ids"])
+            if len(posted_batches) == 2:
+                route.fulfill(status=503, json={"ok": False, "error": "暂时无法删除"})
+            else:
+                route.continue_()
+
+        with sync_playwright() as runner:
+            browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)
+            context = browser.new_context(viewport={"width": 390, "height": 900}, has_touch=True, is_mobile=True,
+                                          reduced_motion="reduce")
+            try:
+                page = context.new_page()
+                page.route("**/api/inbox/delete", intercept)
+                open_authed_page(context, page, self.base, TOKEN)
+                page.locator("#tab-inbox-button").click()
+                search = page.locator("#inbox-search")
+                search.fill("待清理")
+                search.press("Enter")
+                page.get_by_text("显示 50 / 205 条", exact=True).wait_for()
+                page.get_by_role("button", name="批量管理", exact=True).click()
+                rows = page.locator("#inbox-items")
+                checkboxes = rows.get_by_role("checkbox")
+                self.assertEqual(checkboxes.count(), 50)
+                page.get_by_role("button", name="全选筛选结果").click()
+                page.get_by_text("已选 205 条", exact=True).wait_for()
+                keep = rows.locator('input[type=checkbox]:not([value="bulk-100"])').first
+                keep_id = keep.input_value()
+                keep.uncheck()
+                page.get_by_text("已选 204 条", exact=True).wait_for()
+                remove = page.get_by_role("button", name="删除所选", exact=True)
+                remove.click()
+                dialog = page.get_by_role("dialog", name="删除所选通知")
+                self.assertIn("204 条", dialog.inner_text())
+                dialog.get_by_role("button", name="取消", exact=True).click()
+                dialog.wait_for(state="hidden")
+                self.assertEqual(posted_batches, [])
+                self.assertEqual(len(store.inbox_items(limit=500)), 206)
+
+                remove.click()
+                store.insert_message(msg_id="bulk-new", group_id="7001", content="待清理 新到通知", source="onebot")
+                store.save_mark("bulk-new", "notice", method="rules")
+                dialog.get_by_role("button", name="确认删除").click()
+                page.get_by_text("已确认删除 200 条，还有 4 条未确认", exact=False).wait_for()
+                self.assertEqual([len(batch) for batch in posted_batches], [200, 4])
+                self.assertNotIn("bulk-new", {key for batch in posted_batches for key in batch})
+                page.get_by_text("已选 4 条", exact=True).wait_for()
+                remove.click()
+                dialog.get_by_role("button", name="确认删除").click()
+                page.get_by_text("已删除 4 条通知。", exact=True).wait_for()
+                self.assertEqual(posted_batches[1], posted_batches[2])
+                self.assertEqual({item["msg_id"] for item in store.inbox_items(limit=500)},
+                                 {keep_id, "bulk-outside", "bulk-new"})
+                self.assertEqual(store.get_task(task_id)["summary"], "已生成的实验待办")
+            finally:
+                safe_close(context)
+                browser.close()
+
     def test_inbox_ignores_late_search_and_duplicate_load_more(self) -> None:
         with sync_playwright() as runner:
             browser = runner.chromium.launch(channel=BROWSER_CHANNEL, headless=True)

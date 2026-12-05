@@ -106,7 +106,6 @@
   window.initTimetable = function (root) {
     if (!root || root.dataset.timetableReady) return;
     root.dataset.timetableReady = '1';
-    var heading = el('h3', '', '课表冲突');
     var summary = el('p', 'setting-note', '正在读取课表…');
     summary.setAttribute('role', 'status');
     var actions = el('div', 'history-actions');
@@ -135,7 +134,7 @@
     feedback.setAttribute('role', 'status');
     var conflictList = el('ul');
     conflictList.hidden = true;
-    root.append(heading, summary, actions, feedback, preview, conflictList);
+    root.append(summary, actions, feedback, preview, conflictList);
 
     var state = {root: root, summary: summary, conflictList: conflictList, lessonCount: 0, request: 0, writing: false};
     panel = state;
