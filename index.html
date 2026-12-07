@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>noticehub · 群消息待办</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+  <script src="/static/sources.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<aside class="sidebar">
+  <a class="brand" href="#tasks" aria-label="noticehub 首页"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v13h-8l-5 4v-4H5zM9 10l2 2 4-4"/></svg></span><span><strong>noticehub</strong><small>群消息待办</small></span></a>
+  <p class="nav-label">工作空间</p>
+  <nav aria-label="主导航" id="navigation">
+    <a href="#tasks" data-view="tasks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 2 2 4-4M13 6h7M4 14l2 2 4-4M13 14h7M4 21h16"/></svg><span>待办清单</span><b id="nav-open">—</b></a>
+    <a href="#inbox" data-view="inbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM4 13h5l2 3h2l2-3h5"/></svg><span>通知收件箱</span><b id="nav-pending">—</b></a>
+    <a href="#calendar" data-view="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v15H4zM8 3v6M16 3v6M4 11h16"/></svg><span>日历日程</span></a>
+    <a href="#digests" data-view="digests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4"/></svg><span>处理摘要</span></a>
+    <a href="#settings" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6"/></svg><span>基础设置</span></a>
+  </nav>
+  <div class="sidebar-bottom"><div class="connection"><span class="status-dot" id="connection-dot"></span><span id="connection-label">连接中</span></div><p>数据保存在本机<br>模型判定可按需开启</p></div>
+</aside>
+<main id="main" tabindex="-1">
+  <header class="topbar"><span id="today-label"></span><button id="refresh" class="button small" type="button">刷新数据</button></header>
+  <div class="page-heading"><div><p class="eyebrow" id="page-kicker">TASKS</p><h1 id="page-title">待办清单</h1><p id="page-description">从群通知中整理事项，也可以随手记下一条。</p></div><button class="button primary" id="new-task" type="button">＋ 新建待办</button></div>
+  <div id="feedback" class="feedback" role="alert" hidden><span id="feedback-text"></span><button id="feedback-close" class="icon-button" type="button" aria-label="关闭提示">×</button></div>
+  <div id="model-warning" class="notice warning" role="status" hidden></div>
+
+  <section id="view-tasks" class="view" aria-labelledby="page-title">
+    <div class="stats" aria-label="待办概览">
+      <div class="stat"><span>今天到期</span><strong id="stat-today">—</strong><small id="stat-today-note">含今天已完成事项</small></div>
+      <div class="stat"><span>已逾期</span><strong class="danger-text" id="stat-overdue">—</strong><small>已过截止时间，尚未完成</small></div>
+      <div class="stat"><span>待完成</span><strong id="stat-open">—</strong><small>全部未完成事项</small></div>
+      <div class="stat"><span>今日完成率</span><strong id="stat-progress">—</strong><progress id="today-progress" value="0" max="100" aria-label="今天到期待办的完成率"></progress></div>
+    </div>
+    <div class="task-workspace">
+      <section class="task-primary" aria-label="待办列表">
+        <form id="task-filters" class="filters" role="search">
+          <label class="search-field"><span class="sr-only">搜索待办</span><input id="task-search" type="search" placeholder="搜索标题、原文或发送者" maxlength="200"></label>
+          <label><span class="sr-only">待办平台来源</span><select id="task-source"><option value="">全部平台</option><option value="qq">QQ</option><option value="wechat">微信</option><option value="dingtalk">钉钉</option><option value="chaoxing">学习通</option><option value="manual">手动新建</option></select></label>
+          <label><span class="sr-only">待办来源群</span><select id="task-group"><option value="">全部来源</option></select></label>
+          <label><span class="sr-only">待办状态</span><select id="task-status"><option value="open">待完成</option><option value="done">已完成</option><option value="all">全部状态</option></select></label>
+          <button class="button" type="submit">筛选</button>
+        </form>
+        <div class="list-heading"><label class="check"><input id="tasks-select-all" type="checkbox">选择筛选结果</label><span id="task-count" class="muted"></span></div>
+        <div id="task-bulk" class="bulk-bar" hidden><strong id="task-selection-count"></strong><button class="button small" id="bulk-done" type="button">标为完成</button><button class="button small" id="bulk-reopen" type="button">恢复待办</button><button class="button small danger" id="bulk-delete" type="button">删除</button><button class="text-button" id="task-selection-clear" type="button">取消选择</button></div>
+        <div id="task-list" aria-live="polite"></div>
+      </section>
+      <aside class="task-aside" aria-label="置顶和本周小结">
+        <section class="panel"><div class="section-heading"><h2>置顶事项</h2><span id="pinned-count" class="badge">0</span></div><div id="pinned-list"></div></section>
+        <section class="panel"><div class="section-heading"><h2>本周小结</h2><span id="week-range" class="muted"></span></div><div class="week-stats"><div><strong id="week-total">—</strong><span>本周到期</span></div><div><strong id="week-done">—</strong><span>已完成</span></div></div><div id="week-chart" class="week-chart" role="img" aria-label="本周每天到期事项数量"></div><p class="caption">按截止日期统计，不含无截止时间的待办。</p></section>
+        <section class="quick-note"><h2>日历也能接着用</h2><p>把有截止时间的待办导入日历，或订阅后由日历 App 定期刷新。</p><a class="text-link" href="#calendar">查看日历与导出 →</a></section>
+      </aside>
+    </div>
+  </section>
+
+  <section id="view-inbox" class="view" hidden aria-labelledby="page-title">
+    <div class="notice"><span id="window-status">正在读取处理窗口…</span><button id="process-now" class="button small" type="button">立即处理</button></div>
+    <form id="inbox-filters" class="filters" role="search">
+      <label class="search-field"><span class="sr-only">搜索消息</span><input id="inbox-search" type="search" placeholder="搜索消息正文或发送者" maxlength="200"></label>
+      <label><span class="sr-only">消息平台来源</span><select id="inbox-source"><option value="">全部平台</option><option value="qq">QQ</option><option value="wechat">微信</option><option value="dingtalk">钉钉</option><option value="chaoxing">学习通</option><option value="manual">手动新建</option></select></label>
+      <label><span class="sr-only">消息来源群</span><select id="inbox-group"><option value="">全部群聊与课程</option></select></label>
+      <label><span class="sr-only">消息判定状态</span><select id="inbox-verdict"><option value="all">全部消息</option><option value="pending">待处理</option><option value="task">已判为待办</option><option value="silent">已过滤</option></select></label>
+      <button class="button" type="submit">筛选</button>
+    </form>
+    <div class="list-heading"><label class="check"><input id="messages-select-all" type="checkbox">选择本页可删除消息</label><span id="message-count" class="muted"></span></div>
+    <div id="message-bulk" class="bulk-bar" hidden><strong id="message-selection-count"></strong><button id="messages-delete" class="button small danger" type="button">删除所选</button><button id="message-selection-clear" class="text-button" type="button">取消选择</button></div>
+    <div id="message-list" aria-live="polite"></div>
+    <div class="pagination"><button id="messages-prev" class="button" type="button">上一页</button><span id="message-page" class="muted"></span><button id="messages-next" class="button" type="button">下一页</button></div>
+  </section>
+
+  <section id="view-calendar" class="view" hidden aria-labelledby="page-title">
+    <div class="calendar-layout"><section class="panel calendar-panel"><div class="calendar-toolbar"><div class="calendar-title"><h2 id="calendar-month"></h2><button id="calendar-today" class="button small" type="button">今天</button></div><div><button id="calendar-prev" class="icon-button" type="button" aria-label="上个月">‹</button><button id="calendar-next" class="icon-button" type="button" aria-label="下个月">›</button></div></div><div class="calendar-weekdays" aria-hidden="true"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div><div id="calendar-grid" class="calendar-grid" aria-label="选择日期"></div><p class="caption">圆点表示当天有事项。日历展示全部任务，不受待办页筛选影响。</p></section><section class="panel"><h2 id="calendar-day-title"></h2><div id="calendar-day-list"></div></section></div>
+    <section class="panel calendar-export"><div><h2>导出与订阅</h2><p class="muted">只包含未完成且有截止时间的待办。每条为 30 分钟事件，提前 1 小时提醒。</p><p class="caption">提醒由日历 App 执行；订阅刷新频率取决于 App，电脑服务需保持运行。</p></div><div class="actions"><button id="download-calendar" class="button primary" type="button">下载 .ics 文件</button><button id="copy-calendar" class="button" type="button">复制订阅地址</button></div><div id="calendar-url-wrap" class="wide" hidden><label for="calendar-url">无法自动复制，请手动复制（地址含访问凭据，请勿公开）</label><input id="calendar-url" type="text" readonly></div></section>
+  </section>
+
+  <section id="view-digests" class="view" hidden aria-labelledby="page-title"><p class="notice">这里是窗口处理记录，不是推送记录。规则或模型判定后，消息原文仍可在收件箱查看。</p><div id="digest-list" aria-live="polite"></div></section>
+
+  <section id="view-settings" class="view" hidden aria-labelledby="page-title">
+    <section class="sources-section" aria-labelledby="sources-title"><div class="section-heading"><div><h2 id="sources-title">微信、钉钉与学习通</h2><p class="caption">手动提供本人凭据，只接收选定群或课程。空订阅名单不会接收任何消息。</p></div><button id="sources-refresh" class="button small" type="button">刷新来源状态</button></div><p id="sources-access" class="notice" role="status">正在确认本机操作权限…</p><div id="source-cards" class="source-cards" aria-busy="true"></div></section>
+    <div class="settings-layout"><section class="panel"><h2>QQ 消息接入</h2><p class="muted">QQ 群消息由 NapCat 上报。下面的信息只读，修改环境变量后重启服务生效。</p><dl class="service-info"><dt>订阅群号</dt><dd id="settings-groups">—</dd><dt>摘要窗口</dt><dd id="settings-window">—</dd><dt>判定方式</dt><dd id="settings-method">—</dd><dt>上报入口</dt><dd><code>/onebot/event</code></dd></dl><p class="caption">只接收白名单内的群。群号留空时不处理任何群消息。</p></section>
+    <section class="panel"><div class="section-heading"><h2>模型判定</h2><span id="settings-source" class="badge">加载中</span></div><form id="model-form"><fieldset id="model-fields" disabled><label class="check setting-check"><input id="model-enabled" type="checkbox">启用大模型辅助判定</label><div class="field"><label for="model-base">接口地址</label><input id="model-base" type="url" placeholder="https://api.example.com/v1" autocomplete="off"><small>使用 OpenAI 兼容接口，地址填写到 /v1。</small></div><div class="form-grid"><div class="field"><label for="model-name">模型名称</label><input id="model-name" type="text" placeholder="填写服务商提供的模型名" autocomplete="off"></div><div class="field"><label for="model-timeout">请求超时（秒）</label><input id="model-timeout" type="number" value="30" min="5" max="300" required></div></div><div class="field"><label for="model-key">API Key</label><input id="model-key" type="password" autocomplete="new-password"><small>密钥明文保存在本机数据库，不会回显；留空沿用已有密钥。</small></div><p class="notice">开启后，待判定消息的正文、发送者和时间会发往你配置的服务。关闭后只用本地规则，接口失败时也会回退到规则。</p><div class="actions"><button class="button primary" id="model-save" type="submit">保存设置</button><button class="button" id="model-test" type="button">测试连接</button><button class="text-button danger-text" id="model-clear" type="button">清除网页配置</button></div></fieldset><p id="model-result" role="status" class="form-result"></p></form></section></div>
+  </section>
+  <footer>noticehub · 本地群通知工具<span>原生网页 · SQLite 存储</span></footer>
+</main>
+
+<dialog id="task-dialog" aria-labelledby="task-dialog-title"><form id="task-form"><div class="dialog-heading"><h2 id="task-dialog-title">新建待办</h2><button class="icon-button" type="button" data-close="task-dialog" aria-label="关闭编辑">×</button></div><p id="task-dialog-note" class="muted"></p><div class="field"><label for="edit-summary">待办内容 <span class="danger-text">*</span></label><input id="edit-summary" type="text" maxlength="200" required autocomplete="off"></div><div class="field"><label for="edit-deadline">截止时间</label><input id="edit-deadline" type="datetime-local" step="1"><small>可以留空，之后再补。</small></div><div class="field"><label for="edit-category">分类</label><select id="edit-category"><option value="action">待办</option><option value="urgent">紧急</option><option value="info">通知</option></select></div><details id="edit-source-wrap" hidden><summary>查看消息原文</summary><pre id="edit-source"></pre></details><p id="task-dialog-error" class="form-result danger-text" role="alert"></p><div class="dialog-actions"><button class="button" type="button" data-close="task-dialog">取消</button><button class="button primary" id="task-save" type="submit">保存待办</button></div></form></dialog>
+<dialog id="confirm-dialog" aria-labelledby="confirm-title"><div class="dialog-heading"><h2 id="confirm-title">确认操作</h2><button class="icon-button" type="button" data-close="confirm-dialog" aria-label="取消操作">×</button></div><p id="confirm-text"></p><p id="confirm-error" class="form-result danger-text" role="alert"></p><div class="dialog-actions"><button class="button" type="button" data-close="confirm-dialog" autofocus>取消</button><button id="confirm-submit" class="button danger-solid" type="button">确认删除</button></div></dialog>
+<dialog id="source-clear-dialog" aria-labelledby="source-clear-title"><form method="dialog"><div class="dialog-heading"><h2 id="source-clear-title">清除来源配置</h2><button class="icon-button" value="cancel" aria-label="取消清除" type="submit">×</button></div><p id="source-clear-text"></p><div class="dialog-actions"><button class="button" value="cancel" type="submit" autofocus>取消</button><button id="source-clear-submit" class="button danger-solid" value="clear" type="submit">确认清除</button></div></form></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

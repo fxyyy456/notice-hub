@@ -1,0 +1,12 @@
+@echo off
+chcp 65001 >nul
+cd /d "%~dp0"
+REM 复制为 start-noticehub.cmd，并替换下面两项；此文件不要发送给他人。
+REM 如仅使用微信、钉钉、学习通，可设置 NOTICEHUB_QQ_ENABLED=0，并在网页配置来源。
+set "NOTICEHUB_QQ_ENABLED=1"
+set "NOTICEHUB_TOKEN=请填写一个随机上报令牌"
+set "NOTICEHUB_GROUPS=请填写群号，多个用逗号分隔"
+REM 如系统找不到 Python，可填写自己的解释器路径，示例：C:/Python312/python.exe
+REM set "NOTICEHUB_PYTHON=C:/Python312/python.exe"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\start.ps1"
+if errorlevel 1 pause

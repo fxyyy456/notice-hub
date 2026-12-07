@@ -1,0 +1,9 @@
+__pycache__/
+data/
+logs/
+*.sqlite3
+*.ics
+start-noticehub.cmd
+.env
+artifacts/
+.demo/
